@@ -273,65 +273,71 @@ const App = () => {
 
   // Export functions
   const exportToPDF = () => {
-    const pdf = new jsPDF();
-    
-    // Header
-    pdf.setFontSize(20);
-    pdf.text('Expense Report', 20, 20);
-    
-    // Summary
-    pdf.setFontSize(12);
-    pdf.text(`Generated on: ${new Date().toLocaleDateString()}`, 20, 35);
-    pdf.text(`Total Expenses: ₹${getTotalExpenses().toLocaleString()}`, 20, 45);
-    pdf.text(`Budget: ₹${monthlyBudget.toLocaleString()}`, 20, 55);
-    pdf.text(`Remaining: ₹${(monthlyBudget - getTotalExpenses()).toLocaleString()}`, 20, 65);
+    try {
+      const pdf = new jsPDF();
+      
+      // Header
+      pdf.setFontSize(20);
+      pdf.text('Expense Report', 20, 20);
+      
+      // Summary
+      pdf.setFontSize(12);
+      pdf.text(`Generated on: ${new Date().toLocaleDateString()}`, 20, 35);
+      pdf.text(`Total Expenses: Rs.${getTotalExpenses().toLocaleString()}`, 20, 45);
+      pdf.text(`Budget: Rs.${monthlyBudget.toLocaleString()}`, 20, 55);
+      pdf.text(`Remaining: Rs.${(monthlyBudget - getTotalExpenses()).toLocaleString()}`, 20, 65);
 
-    // Category Summary
-    const categoryData = categories.map(cat => [
-      cat.name,
-      `₹${getCategoryTotal(cat.id).toLocaleString()}`,
-      `₹${categoryBudgets[cat.id].toLocaleString()}`,
-      `${((getCategoryTotal(cat.id) / categoryBudgets[cat.id]) * 100).toFixed(1)}%`
-    ]);
-
-    pdf.autoTable({
-      head: [['Category', 'Spent', 'Budget', 'Usage']],
-      body: categoryData,
-      startY: 75,
-    });
-
-    // Expenses Table
-    const expenseData = expenses.slice(0, 20).map(expense => [
-      expense.date,
-      categories.find(cat => cat.id === expense.category)?.name,
-      expense.description,
-      `₹${expense.amount.toLocaleString()}`
-    ]);
-
-    pdf.autoTable({
-      head: [['Date', 'Category', 'Description', 'Amount']],
-      body: expenseData,
-      startY: pdf.lastAutoTable.finalY + 20,
-    });
-
-    // Recurring Expenses
-    if (recurringExpenses.length > 0) {
-      const recurringData = recurringExpenses.map(recurring => [
-        categories.find(cat => cat.id === recurring.category)?.name,
-        recurring.description,
-        `₹${recurring.amount.toLocaleString()}`,
-        recurring.frequency,
-        recurring.is_active ? 'Active' : 'Inactive'
+      // Category Summary
+      const categoryData = categories.map(cat => [
+        cat.name,
+        `Rs.${getCategoryTotal(cat.id).toLocaleString()}`,
+        `Rs.${categoryBudgets[cat.id].toLocaleString()}`,
+        `${((getCategoryTotal(cat.id) / categoryBudgets[cat.id]) * 100).toFixed(1)}%`
       ]);
 
-      pdf.autoTable({
-        head: [['Category', 'Description', 'Amount', 'Frequency', 'Status']],
-        body: recurringData,
+      autoTable(pdf, {
+        head: [['Category', 'Spent', 'Budget', 'Usage']],
+        body: categoryData,
+        startY: 75,
+      });
+
+      // Expenses Table
+      const expenseData = expenses.slice(0, 20).map(expense => [
+        expense.date,
+        categories.find(cat => cat.id === expense.category)?.name,
+        expense.description,
+        `Rs.${expense.amount.toLocaleString()}`
+      ]);
+
+      autoTable(pdf, {
+        head: [['Date', 'Category', 'Description', 'Amount']],
+        body: expenseData,
         startY: pdf.lastAutoTable.finalY + 20,
       });
-    }
 
-    pdf.save('expense-report.pdf');
+      // Recurring Expenses
+      if (recurringExpenses.length > 0) {
+        const recurringData = recurringExpenses.map(recurring => [
+          categories.find(cat => cat.id === recurring.category)?.name,
+          recurring.description,
+          `Rs.${recurring.amount.toLocaleString()}`,
+          recurring.frequency,
+          recurring.is_active ? 'Active' : 'Inactive'
+        ]);
+
+        autoTable(pdf, {
+          head: [['Category', 'Description', 'Amount', 'Frequency', 'Status']],
+          body: recurringData,
+          startY: pdf.lastAutoTable.finalY + 20,
+        });
+      }
+
+      pdf.save('expense-report.pdf');
+      alert('PDF exported successfully!');
+    } catch (error) {
+      console.error('PDF export error:', error);
+      alert('Error exporting PDF. Please try again.');
+    }
   };
 
   const exportToExcel = () => {

@@ -1,10 +1,40 @@
 import React, { useState, useEffect } from 'react';
+import {
+  Chart as ChartJS,
+  ArcElement,
+  Tooltip,
+  Legend,
+  CategoryScale,
+  LinearScale,
+  PointElement,
+  LineElement,
+  Title,
+} from 'chart.js';
+import { Pie, Line } from 'react-chartjs-2';
+import jsPDF from 'jspdf';
+import 'jspdf-autotable';
+import * as XLSX from 'xlsx';
+import { saveAs } from 'file-saver';
 import './App.css';
+
+// Register Chart.js components
+ChartJS.register(
+  ArcElement,
+  Tooltip,
+  Legend,
+  CategoryScale,
+  LinearScale,
+  PointElement,
+  LineElement,
+  Title
+);
 
 const App = () => {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [expenses, setExpenses] = useState([]);
+  const [recurringExpenses, setRecurringExpenses] = useState([]);
   const [showAddForm, setShowAddForm] = useState(false);
+  const [showRecurringForm, setShowRecurringForm] = useState(false);
   const [monthlyBudget, setMonthlyBudget] = useState(50000);
   const [categoryBudgets, setCategoryBudgets] = useState({
     food: 15000,
@@ -27,6 +57,15 @@ const App = () => {
     category: 'food',
     description: '',
     date: new Date().toISOString().split('T')[0]
+  });
+
+  const [recurringFormData, setRecurringFormData] = useState({
+    amount: '',
+    category: 'food',
+    description: '',
+    frequency: 'monthly',
+    start_date: new Date().toISOString().split('T')[0],
+    end_date: ''
   });
 
   // Sample data for demo
@@ -63,9 +102,60 @@ const App = () => {
         description: 'Electricity bill',
         date: '2025-01-13',
         timestamp: new Date('2025-01-13T11:00:00')
+      },
+      {
+        id: '5',
+        amount: 3000,
+        category: 'food',
+        description: 'Grocery shopping',
+        date: '2025-01-12',
+        timestamp: new Date('2025-01-12T10:00:00')
+      },
+      {
+        id: '6',
+        amount: 1500,
+        category: 'travel',
+        description: 'Bus ticket',
+        date: '2025-01-11',
+        timestamp: new Date('2025-01-11T14:30:00')
       }
     ];
+
+    const sampleRecurring = [
+      {
+        id: '1',
+        amount: 15000,
+        category: 'bills',
+        description: 'House Rent',
+        frequency: 'monthly',
+        start_date: '2025-01-01',
+        end_date: '2025-12-31',
+        is_active: true
+      },
+      {
+        id: '2',
+        amount: 8000,
+        category: 'bills',
+        description: 'Car EMI',
+        frequency: 'monthly',
+        start_date: '2025-01-01',
+        end_date: '2027-12-31',
+        is_active: true
+      },
+      {
+        id: '3',
+        amount: 2000,
+        category: 'bills',
+        description: 'Internet Bill',
+        frequency: 'monthly',
+        start_date: '2025-01-01',
+        end_date: '',
+        is_active: true
+      }
+    ];
+
     setExpenses(sampleExpenses);
+    setRecurringExpenses(sampleRecurring);
   }, []);
 
   const handleAddExpense = (e) => {
@@ -88,6 +178,30 @@ const App = () => {
     setShowAddForm(false);
   };
 
+  const handleAddRecurring = (e) => {
+    e.preventDefault();
+    const newRecurring = {
+      id: Date.now().toString(),
+      amount: parseFloat(recurringFormData.amount),
+      category: recurringFormData.category,
+      description: recurringFormData.description,
+      frequency: recurringFormData.frequency,
+      start_date: recurringFormData.start_date,
+      end_date: recurringFormData.end_date,
+      is_active: true
+    };
+    setRecurringExpenses([newRecurring, ...recurringExpenses]);
+    setRecurringFormData({
+      amount: '',
+      category: 'food',
+      description: '',
+      frequency: 'monthly',
+      start_date: new Date().toISOString().split('T')[0],
+      end_date: ''
+    });
+    setShowRecurringForm(false);
+  };
+
   const getTotalExpenses = () => {
     return expenses.reduce((total, expense) => total + expense.amount, 0);
   };
@@ -106,6 +220,181 @@ const App = () => {
       return expenseDate.getMonth() === currentMonth && 
              expenseDate.getFullYear() === currentYear;
     });
+  };
+
+  // Chart data generators
+  const getPieChartData = () => {
+    const categoryTotals = categories.map(cat => ({
+      name: cat.name,
+      total: getCategoryTotal(cat.id),
+      color: cat.id === 'food' ? '#ef4444' : 
+             cat.id === 'travel' ? '#3b82f6' :
+             cat.id === 'shopping' ? '#8b5cf6' :
+             cat.id === 'bills' ? '#10b981' : '#6b7280'
+    }));
+
+    return {
+      labels: categoryTotals.map(cat => cat.name),
+      datasets: [
+        {
+          data: categoryTotals.map(cat => cat.total),
+          backgroundColor: categoryTotals.map(cat => cat.color),
+          borderWidth: 2,
+          borderColor: '#fff'
+        }
+      ]
+    };
+  };
+
+  const getLineChartData = () => {
+    // Group expenses by date
+    const expensesByDate = expenses.reduce((acc, expense) => {
+      const date = expense.date;
+      acc[date] = (acc[date] || 0) + expense.amount;
+      return acc;
+    }, {});
+
+    const sortedDates = Object.keys(expensesByDate).sort();
+    
+    return {
+      labels: sortedDates,
+      datasets: [
+        {
+          label: 'Daily Expenses',
+          data: sortedDates.map(date => expensesByDate[date]),
+          borderColor: '#3b82f6',
+          backgroundColor: 'rgba(59, 130, 246, 0.1)',
+          tension: 0.4,
+          fill: true
+        }
+      ]
+    };
+  };
+
+  // Export functions
+  const exportToPDF = () => {
+    const pdf = new jsPDF();
+    
+    // Header
+    pdf.setFontSize(20);
+    pdf.text('Expense Report', 20, 20);
+    
+    // Summary
+    pdf.setFontSize(12);
+    pdf.text(`Generated on: ${new Date().toLocaleDateString()}`, 20, 35);
+    pdf.text(`Total Expenses: ₹${getTotalExpenses().toLocaleString()}`, 20, 45);
+    pdf.text(`Budget: ₹${monthlyBudget.toLocaleString()}`, 20, 55);
+    pdf.text(`Remaining: ₹${(monthlyBudget - getTotalExpenses()).toLocaleString()}`, 20, 65);
+
+    // Category Summary
+    const categoryData = categories.map(cat => [
+      cat.name,
+      `₹${getCategoryTotal(cat.id).toLocaleString()}`,
+      `₹${categoryBudgets[cat.id].toLocaleString()}`,
+      `${((getCategoryTotal(cat.id) / categoryBudgets[cat.id]) * 100).toFixed(1)}%`
+    ]);
+
+    pdf.autoTable({
+      head: [['Category', 'Spent', 'Budget', 'Usage']],
+      body: categoryData,
+      startY: 75,
+    });
+
+    // Expenses Table
+    const expenseData = expenses.slice(0, 20).map(expense => [
+      expense.date,
+      categories.find(cat => cat.id === expense.category)?.name,
+      expense.description,
+      `₹${expense.amount.toLocaleString()}`
+    ]);
+
+    pdf.autoTable({
+      head: [['Date', 'Category', 'Description', 'Amount']],
+      body: expenseData,
+      startY: pdf.lastAutoTable.finalY + 20,
+    });
+
+    // Recurring Expenses
+    if (recurringExpenses.length > 0) {
+      const recurringData = recurringExpenses.map(recurring => [
+        categories.find(cat => cat.id === recurring.category)?.name,
+        recurring.description,
+        `₹${recurring.amount.toLocaleString()}`,
+        recurring.frequency,
+        recurring.is_active ? 'Active' : 'Inactive'
+      ]);
+
+      pdf.autoTable({
+        head: [['Category', 'Description', 'Amount', 'Frequency', 'Status']],
+        body: recurringData,
+        startY: pdf.lastAutoTable.finalY + 20,
+      });
+    }
+
+    pdf.save('expense-report.pdf');
+  };
+
+  const exportToExcel = () => {
+    const wb = XLSX.utils.book_new();
+
+    // Summary Sheet
+    const summaryData = [
+      ['Expense Summary Report'],
+      ['Generated on:', new Date().toLocaleDateString()],
+      [],
+      ['Total Expenses:', `₹${getTotalExpenses().toLocaleString()}`],
+      ['Monthly Budget:', `₹${monthlyBudget.toLocaleString()}`],
+      ['Remaining Budget:', `₹${(monthlyBudget - getTotalExpenses()).toLocaleString()}`],
+      [],
+      ['Category Breakdown:'],
+      ['Category', 'Spent', 'Budget', 'Usage %'],
+      ...categories.map(cat => [
+        cat.name,
+        getCategoryTotal(cat.id),
+        categoryBudgets[cat.id],
+        `${((getCategoryTotal(cat.id) / categoryBudgets[cat.id]) * 100).toFixed(1)}%`
+      ])
+    ];
+
+    const summaryWs = XLSX.utils.aoa_to_sheet(summaryData);
+    XLSX.utils.book_append_sheet(wb, summaryWs, 'Summary');
+
+    // Expenses Sheet
+    const expenseData = [
+      ['Date', 'Category', 'Description', 'Amount'],
+      ...expenses.map(expense => [
+        expense.date,
+        categories.find(cat => cat.id === expense.category)?.name,
+        expense.description,
+        expense.amount
+      ])
+    ];
+
+    const expenseWs = XLSX.utils.aoa_to_sheet(expenseData);
+    XLSX.utils.book_append_sheet(wb, expenseWs, 'Expenses');
+
+    // Recurring Expenses Sheet
+    if (recurringExpenses.length > 0) {
+      const recurringData = [
+        ['Category', 'Description', 'Amount', 'Frequency', 'Start Date', 'End Date', 'Status'],
+        ...recurringExpenses.map(recurring => [
+          categories.find(cat => cat.id === recurring.category)?.name,
+          recurring.description,
+          recurring.amount,
+          recurring.frequency,
+          recurring.start_date,
+          recurring.end_date || 'Ongoing',
+          recurring.is_active ? 'Active' : 'Inactive'
+        ])
+      ];
+
+      const recurringWs = XLSX.utils.aoa_to_sheet(recurringData);
+      XLSX.utils.book_append_sheet(wb, recurringWs, 'Recurring');
+    }
+
+    const excelBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    const data = new Blob([excelBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    saveAs(data, 'expense-report.xlsx');
   };
 
   const renderDashboard = () => (
@@ -130,6 +419,10 @@ const App = () => {
             <div className="bg-white bg-opacity-20 rounded-lg p-3">
               <p className="text-sm text-blue-100">Budget Remaining</p>
               <p className="text-2xl font-bold">₹{(monthlyBudget - getTotalExpenses()).toLocaleString()}</p>
+            </div>
+            <div className="bg-white bg-opacity-20 rounded-lg p-3">
+              <p className="text-sm text-blue-100">Recurring Monthly</p>
+              <p className="text-2xl font-bold">₹{recurringExpenses.filter(r => r.is_active).reduce((sum, r) => sum + r.amount, 0).toLocaleString()}</p>
             </div>
           </div>
         </div>
@@ -170,35 +463,71 @@ const App = () => {
         })}
       </div>
 
-      {/* Recent Expenses */}
-      <div className="bg-white rounded-xl p-6 shadow-lg border border-gray-100">
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-bold text-gray-800">Recent Expenses</h2>
-          <button 
-            onClick={() => setActiveTab('history')}
-            className="text-blue-600 hover:text-blue-700 font-medium"
-          >
-            View All →
-          </button>
-        </div>
-        <div className="space-y-4">
-          {expenses.slice(0, 5).map(expense => {
-            const category = categories.find(cat => cat.id === expense.category);
-            return (
-              <div key={expense.id} className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-                <div className="flex items-center space-x-4">
-                  <div className={`w-10 h-10 rounded-full ${category.color} flex items-center justify-center text-sm`}>
-                    {category.icon}
+      {/* Recent Expenses & Recurring */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="bg-white rounded-xl p-6 shadow-lg border border-gray-100">
+          <div className="flex items-center justify-between mb-6">
+            <h2 className="text-xl font-bold text-gray-800">Recent Expenses</h2>
+            <button 
+              onClick={() => setActiveTab('history')}
+              className="text-blue-600 hover:text-blue-700 font-medium"
+            >
+              View All →
+            </button>
+          </div>
+          <div className="space-y-4">
+            {expenses.slice(0, 5).map(expense => {
+              const category = categories.find(cat => cat.id === expense.category);
+              return (
+                <div key={expense.id} className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
+                  <div className="flex items-center space-x-4">
+                    <div className={`w-10 h-10 rounded-full ${category.color} flex items-center justify-center text-sm`}>
+                      {category.icon}
+                    </div>
+                    <div>
+                      <p className="font-medium text-gray-800">{expense.description}</p>
+                      <p className="text-sm text-gray-500">{expense.date} • {category.name}</p>
+                    </div>
                   </div>
-                  <div>
-                    <p className="font-medium text-gray-800">{expense.description}</p>
-                    <p className="text-sm text-gray-500">{expense.date} • {category.name}</p>
+                  <p className="font-bold text-gray-800">₹{expense.amount.toLocaleString()}</p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="bg-white rounded-xl p-6 shadow-lg border border-gray-100">
+          <div className="flex items-center justify-between mb-6">
+            <h2 className="text-xl font-bold text-gray-800">Recurring Expenses</h2>
+            <button 
+              onClick={() => setActiveTab('recurring')}
+              className="text-blue-600 hover:text-blue-700 font-medium"
+            >
+              View All →
+            </button>
+          </div>
+          <div className="space-y-4">
+            {recurringExpenses.slice(0, 4).map(recurring => {
+              const category = categories.find(cat => cat.id === recurring.category);
+              return (
+                <div key={recurring.id} className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
+                  <div className="flex items-center space-x-4">
+                    <div className={`w-10 h-10 rounded-full ${category.color} flex items-center justify-center text-sm`}>
+                      {category.icon}
+                    </div>
+                    <div>
+                      <p className="font-medium text-gray-800">{recurring.description}</p>
+                      <p className="text-sm text-gray-500">{recurring.frequency} • {category.name}</p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-bold text-gray-800">₹{recurring.amount.toLocaleString()}</p>
+                    <p className="text-xs text-green-600">Active</p>
                   </div>
                 </div>
-                <p className="font-bold text-gray-800">₹{expense.amount.toLocaleString()}</p>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       </div>
     </div>
@@ -346,6 +675,162 @@ const App = () => {
     </div>
   );
 
+  const renderRecurring = () => (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-2xl font-bold text-gray-800">Recurring Expenses</h2>
+          <p className="text-gray-600">Manage your regular payments like EMI, rent, subscriptions</p>
+        </div>
+        <button
+          onClick={() => setShowRecurringForm(true)}
+          className="bg-gradient-to-r from-green-600 to-blue-600 text-white px-6 py-3 rounded-lg font-medium hover:from-green-700 hover:to-blue-700"
+        >
+          + Add Recurring
+        </button>
+      </div>
+
+      {showRecurringForm && (
+        <div className="bg-white rounded-xl p-6 shadow-lg border border-gray-100">
+          <h3 className="text-lg font-bold text-gray-800 mb-4">Add New Recurring Expense</h3>
+          <form onSubmit={handleAddRecurring} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Amount (₹)</label>
+              <input
+                type="number"
+                required
+                value={recurringFormData.amount}
+                onChange={(e) => setRecurringFormData({...recurringFormData, amount: e.target.value})}
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                placeholder="Enter amount"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Category</label>
+              <select
+                value={recurringFormData.category}
+                onChange={(e) => setRecurringFormData({...recurringFormData, category: e.target.value})}
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              >
+                {categories.map(cat => (
+                  <option key={cat.id} value={cat.id}>{cat.name}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Description</label>
+              <input
+                type="text"
+                required
+                value={recurringFormData.description}
+                onChange={(e) => setRecurringFormData({...recurringFormData, description: e.target.value})}
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                placeholder="e.g., House Rent, Car EMI"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Frequency</label>
+              <select
+                value={recurringFormData.frequency}
+                onChange={(e) => setRecurringFormData({...recurringFormData, frequency: e.target.value})}
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="weekly">Weekly</option>
+                <option value="monthly">Monthly</option>
+                <option value="yearly">Yearly</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Start Date</label>
+              <input
+                type="date"
+                required
+                value={recurringFormData.start_date}
+                onChange={(e) => setRecurringFormData({...recurringFormData, start_date: e.target.value})}
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">End Date (Optional)</label>
+              <input
+                type="date"
+                value={recurringFormData.end_date}
+                onChange={(e) => setRecurringFormData({...recurringFormData, end_date: e.target.value})}
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+
+            <div className="md:col-span-2 flex justify-end space-x-4">
+              <button
+                type="button"
+                onClick={() => setShowRecurringForm(false)}
+                className="px-6 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-6 py-2 bg-gradient-to-r from-green-600 to-blue-600 text-white rounded-lg hover:from-green-700 hover:to-blue-700"
+              >
+                Add Recurring Expense
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        {recurringExpenses.map(recurring => {
+          const category = categories.find(cat => cat.id === recurring.category);
+          return (
+            <div key={recurring.id} className="bg-white rounded-xl p-6 shadow-lg border border-gray-100">
+              <div className="flex items-center justify-between mb-4">
+                <div className={`w-12 h-12 rounded-full ${category.color} flex items-center justify-center text-xl`}>
+                  {category.icon}
+                </div>
+                <div className="text-right">
+                  <span className={`px-2 py-1 rounded-full text-xs ${recurring.is_active ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600'}`}>
+                    {recurring.is_active ? 'Active' : 'Inactive'}
+                  </span>
+                </div>
+              </div>
+              
+              <h3 className="font-bold text-gray-800 text-lg mb-2">{recurring.description}</h3>
+              <p className="text-gray-600 text-sm mb-3">{category.name} • {recurring.frequency}</p>
+              
+              <div className="border-t pt-3">
+                <div className="flex justify-between items-center mb-2">
+                  <span className="text-gray-600 text-sm">Amount:</span>
+                  <span className="font-bold text-gray-800">₹{recurring.amount.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between items-center mb-2">
+                  <span className="text-gray-600 text-sm">Start Date:</span>
+                  <span className="text-gray-800">{recurring.start_date}</span>
+                </div>
+                {recurring.end_date && (
+                  <div className="flex justify-between items-center">
+                    <span className="text-gray-600 text-sm">End Date:</span>
+                    <span className="text-gray-800">{recurring.end_date}</span>
+                  </div>
+                )}
+              </div>
+              
+              <div className="flex justify-end space-x-2 mt-4">
+                <button className="px-3 py-1 text-blue-600 hover:bg-blue-50 rounded">Edit</button>
+                <button className="px-3 py-1 text-red-600 hover:bg-red-50 rounded">Delete</button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+
   const renderBudget = () => (
     <div className="space-y-6">
       <div className="text-center mb-8">
@@ -434,38 +919,81 @@ const App = () => {
 
   const renderReports = () => (
     <div className="space-y-6">
-      <div className="text-center mb-8">
-        <h2 className="text-2xl font-bold text-gray-800 mb-2">Monthly Reports</h2>
-        <p className="text-gray-600">Analyze your spending patterns and trends</p>
+      <div className="flex items-center justify-between mb-8">
+        <div>
+          <h2 className="text-2xl font-bold text-gray-800 mb-2">Reports & Analytics</h2>
+          <p className="text-gray-600">Analyze your spending patterns and export reports</p>
+        </div>
+        <div className="flex space-x-3">
+          <button
+            onClick={exportToPDF}
+            className="bg-red-600 text-white px-4 py-2 rounded-lg font-medium hover:bg-red-700 flex items-center space-x-2"
+          >
+            <span>📄</span>
+            <span>Export PDF</span>
+          </button>
+          <button
+            onClick={exportToExcel}
+            className="bg-green-600 text-white px-4 py-2 rounded-lg font-medium hover:bg-green-700 flex items-center space-x-2"
+          >
+            <span>📊</span>
+            <span>Export Excel</span>
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Chart Placeholder */}
+        {/* Pie Chart */}
         <div className="bg-white rounded-xl p-6 shadow-lg border border-gray-100">
           <h3 className="text-lg font-bold text-gray-800 mb-4">Spending by Category</h3>
-          <div className="h-64 bg-gray-100 rounded-lg flex items-center justify-center">
-            <div className="text-center">
-              <div className="text-4xl mb-2">📊</div>
-              <p className="text-gray-500">Pie Chart</p>
-              <p className="text-sm text-gray-400">(Chart will be implemented with Chart.js)</p>
-            </div>
+          <div className="h-64 flex items-center justify-center">
+            <Pie 
+              data={getPieChartData()} 
+              options={{
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                  legend: {
+                    position: 'bottom'
+                  }
+                }
+              }}
+            />
           </div>
         </div>
 
+        {/* Line Chart */}
         <div className="bg-white rounded-xl p-6 shadow-lg border border-gray-100">
-          <h3 className="text-lg font-bold text-gray-800 mb-4">Monthly Trend</h3>
-          <div className="h-64 bg-gray-100 rounded-lg flex items-center justify-center">
-            <div className="text-center">
-              <div className="text-4xl mb-2">📈</div>
-              <p className="text-gray-500">Line Chart</p>
-              <p className="text-sm text-gray-400">(Chart will be implemented with Chart.js)</p>
-            </div>
+          <h3 className="text-lg font-bold text-gray-800 mb-4">Daily Spending Trend</h3>
+          <div className="h-64">
+            <Line 
+              data={getLineChartData()} 
+              options={{
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                  legend: {
+                    display: false
+                  }
+                },
+                scales: {
+                  y: {
+                    beginAtZero: true,
+                    ticks: {
+                      callback: function(value) {
+                        return '₹' + value.toLocaleString();
+                      }
+                    }
+                  }
+                }
+              }}
+            />
           </div>
         </div>
       </div>
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
         <div className="bg-white rounded-xl p-6 shadow-lg border border-gray-100 text-center">
           <div className="text-3xl mb-2">🏆</div>
           <h3 className="text-lg font-bold text-gray-800">Highest Expense</h3>
@@ -486,6 +1014,14 @@ const App = () => {
           <div className="text-3xl mb-2">📅</div>
           <h3 className="text-lg font-bold text-gray-800">Total Transactions</h3>
           <p className="text-2xl font-bold text-purple-600 mt-2">{expenses.length}</p>
+        </div>
+
+        <div className="bg-white rounded-xl p-6 shadow-lg border border-gray-100 text-center">
+          <div className="text-3xl mb-2">🔄</div>
+          <h3 className="text-lg font-bold text-gray-800">Recurring Total</h3>
+          <p className="text-2xl font-bold text-orange-600 mt-2">
+            ₹{recurringExpenses.filter(r => r.is_active).reduce((sum, r) => sum + r.amount, 0).toLocaleString()}
+          </p>
         </div>
       </div>
     </div>
@@ -509,6 +1045,7 @@ const App = () => {
                 { id: 'dashboard', name: 'Dashboard', icon: '📊' },
                 { id: 'add', name: 'Add Expense', icon: '➕' },
                 { id: 'history', name: 'History', icon: '📝' },
+                { id: 'recurring', name: 'Recurring', icon: '🔄' },
                 { id: 'budget', name: 'Budget', icon: '💰' },
                 { id: 'reports', name: 'Reports', icon: '📈' }
               ].map(tab => (
@@ -535,6 +1072,7 @@ const App = () => {
         {activeTab === 'dashboard' && renderDashboard()}
         {activeTab === 'add' && renderAddExpense()}
         {activeTab === 'history' && renderHistory()}
+        {activeTab === 'recurring' && renderRecurring()}
         {activeTab === 'budget' && renderBudget()}
         {activeTab === 'reports' && renderReports()}
       </main>
@@ -542,7 +1080,7 @@ const App = () => {
       {/* Floating Add Button */}
       <button
         onClick={() => setActiveTab('add')}
-        className="fixed bottom-6 right-6 w-14 h-14 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-full shadow-lg hover:shadow-xl transform hover:scale-110 transition-all flex items-center justify-center text-2xl"
+        className="fixed bottom-6 right-6 w-14 h-14 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-full shadow-lg hover:shadow-xl transform hover:scale-110 transition-all flex items-center justify-center text-2xl floating-btn"
       >
         ➕
       </button>

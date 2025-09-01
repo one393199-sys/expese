@@ -341,66 +341,72 @@ const App = () => {
   };
 
   const exportToExcel = () => {
-    const wb = XLSX.utils.book_new();
+    try {
+      const wb = XLSX.utils.book_new();
 
-    // Summary Sheet
-    const summaryData = [
-      ['Expense Summary Report'],
-      ['Generated on:', new Date().toLocaleDateString()],
-      [],
-      ['Total Expenses:', `₹${getTotalExpenses().toLocaleString()}`],
-      ['Monthly Budget:', `₹${monthlyBudget.toLocaleString()}`],
-      ['Remaining Budget:', `₹${(monthlyBudget - getTotalExpenses()).toLocaleString()}`],
-      [],
-      ['Category Breakdown:'],
-      ['Category', 'Spent', 'Budget', 'Usage %'],
-      ...categories.map(cat => [
-        cat.name,
-        getCategoryTotal(cat.id),
-        categoryBudgets[cat.id],
-        `${((getCategoryTotal(cat.id) / categoryBudgets[cat.id]) * 100).toFixed(1)}%`
-      ])
-    ];
-
-    const summaryWs = XLSX.utils.aoa_to_sheet(summaryData);
-    XLSX.utils.book_append_sheet(wb, summaryWs, 'Summary');
-
-    // Expenses Sheet
-    const expenseData = [
-      ['Date', 'Category', 'Description', 'Amount'],
-      ...expenses.map(expense => [
-        expense.date,
-        categories.find(cat => cat.id === expense.category)?.name,
-        expense.description,
-        expense.amount
-      ])
-    ];
-
-    const expenseWs = XLSX.utils.aoa_to_sheet(expenseData);
-    XLSX.utils.book_append_sheet(wb, expenseWs, 'Expenses');
-
-    // Recurring Expenses Sheet
-    if (recurringExpenses.length > 0) {
-      const recurringData = [
-        ['Category', 'Description', 'Amount', 'Frequency', 'Start Date', 'End Date', 'Status'],
-        ...recurringExpenses.map(recurring => [
-          categories.find(cat => cat.id === recurring.category)?.name,
-          recurring.description,
-          recurring.amount,
-          recurring.frequency,
-          recurring.start_date,
-          recurring.end_date || 'Ongoing',
-          recurring.is_active ? 'Active' : 'Inactive'
+      // Summary Sheet
+      const summaryData = [
+        ['Expense Summary Report'],
+        ['Generated on:', new Date().toLocaleDateString()],
+        [],
+        ['Total Expenses:', `Rs.${getTotalExpenses().toLocaleString()}`],
+        ['Monthly Budget:', `Rs.${monthlyBudget.toLocaleString()}`],
+        ['Remaining Budget:', `Rs.${(monthlyBudget - getTotalExpenses()).toLocaleString()}`],
+        [],
+        ['Category Breakdown:'],
+        ['Category', 'Spent', 'Budget', 'Usage %'],
+        ...categories.map(cat => [
+          cat.name,
+          getCategoryTotal(cat.id),
+          categoryBudgets[cat.id],
+          `${((getCategoryTotal(cat.id) / categoryBudgets[cat.id]) * 100).toFixed(1)}%`
         ])
       ];
 
-      const recurringWs = XLSX.utils.aoa_to_sheet(recurringData);
-      XLSX.utils.book_append_sheet(wb, recurringWs, 'Recurring');
-    }
+      const summaryWs = XLSX.utils.aoa_to_sheet(summaryData);
+      XLSX.utils.book_append_sheet(wb, summaryWs, 'Summary');
 
-    const excelBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-    const data = new Blob([excelBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-    saveAs(data, 'expense-report.xlsx');
+      // Expenses Sheet
+      const expenseData = [
+        ['Date', 'Category', 'Description', 'Amount'],
+        ...expenses.map(expense => [
+          expense.date,
+          categories.find(cat => cat.id === expense.category)?.name,
+          expense.description,
+          expense.amount
+        ])
+      ];
+
+      const expenseWs = XLSX.utils.aoa_to_sheet(expenseData);
+      XLSX.utils.book_append_sheet(wb, expenseWs, 'Expenses');
+
+      // Recurring Expenses Sheet
+      if (recurringExpenses.length > 0) {
+        const recurringData = [
+          ['Category', 'Description', 'Amount', 'Frequency', 'Start Date', 'End Date', 'Status'],
+          ...recurringExpenses.map(recurring => [
+            categories.find(cat => cat.id === recurring.category)?.name,
+            recurring.description,
+            recurring.amount,
+            recurring.frequency,
+            recurring.start_date,
+            recurring.end_date || 'Ongoing',
+            recurring.is_active ? 'Active' : 'Inactive'
+          ])
+        ];
+
+        const recurringWs = XLSX.utils.aoa_to_sheet(recurringData);
+        XLSX.utils.book_append_sheet(wb, recurringWs, 'Recurring');
+      }
+
+      const excelBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+      const data = new Blob([excelBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      saveAs(data, 'expense-report.xlsx');
+      alert('Excel file exported successfully!');
+    } catch (error) {
+      console.error('Excel export error:', error);
+      alert('Error exporting Excel file. Please try again.');
+    }
   };
 
   const renderDashboard = () => (
